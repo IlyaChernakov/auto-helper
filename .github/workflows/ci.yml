@@ -1,0 +1,97 @@
+# =============================================================================
+#  CI для auto-helper
+# =============================================================================
+#  Собирает проект и прогоняет тесты на JDK 17.
+#
+#  ВАЖНО: на этапе сборки и тестов реальные секреты НЕ нужны — тесты не
+#  обращаются ни к Telegram, ни к Starline. Поэтому ни один секрет сюда не
+#  передаётся, и утёкшие значения не могут попасть в лог или артефакт.
+#
+#  Если понадобится job деплоя — значения передаются только через
+#  ${{ secrets.* }} и только как переменные окружения (пример в конце файла).
+#  Регламент: docs/SECRETS.md
+# =============================================================================
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Сборка и тесты (JDK 17)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Получить исходники
+        uses: actions/checkout@v4
+
+      - name: Настроить JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Сборка и тесты
+        run: mvn -B -ntp clean verify
+
+      - name: Проверка, что в исходниках нет секретов
+        run: |
+          set -euo pipefail
+          # Ищем признаки реальных секретов в отслеживаемых файлах.
+          # Шаблоны намеренно узкие, чтобы не ругаться на документацию и тесты.
+          if grep -rInE '^bot\.token=[0-9]{6,}:AA' src/main/resources/ ; then
+            echo "::error::В application.properties найден токен бота. Секреты должны приходить из окружения."
+            exit 1
+          fi
+          if grep -rInE '(APP_SECRET|USER_PASS)\s*=\s*"[^"]{8,}"' src/main/java/ ; then
+            echo "::error::В исходниках найден секрет Starline."
+            exit 1
+          fi
+          echo "Проверка пройдена: секретов в исходниках нет."
+
+      - name: Проверка, что БД и локальный профиль не закоммичены
+        run: |
+          set -euo pipefail
+          if git ls-files | grep -E '(^|/)(data/|.*\.db$|application-local\.properties$|\.env$)'; then
+            echo "::error::В git попали файлы с данными или секретами (см. .gitignore)."
+            exit 1
+          fi
+          echo "Проверка пройдена: лишних файлов в индексе нет."
+
+      - name: Сохранить собранный jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: auto-helper-jar
+          path: target/auto-helper-*.jar
+          if-no-files-found: error
+          retention-days: 14
+
+# -----------------------------------------------------------------------------
+#  ПРИМЕР будущего job деплоя (не активен).
+#  Секреты задаются в Settings -> Secrets and variables -> Actions
+#  и подставляются ТОЛЬКО как переменные окружения на шаге запуска.
+# -----------------------------------------------------------------------------
+#  deploy:
+#    name: Деплой на сервер
+#    needs: build
+#    if: github.ref == 'refs/heads/main'
+#    runs-on: ubuntu-latest
+#    environment: production      # можно включить ручное подтверждение
+#    steps:
+#      - uses: actions/download-artifact@v4
+#        with:
+#          name: auto-helper-jar
+#      - name: Запуск
+#        env:
+#          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+#          STARLINE_APP_SECRET: ${{ secrets.STARLINE_APP_SECRET }}
+#          STARLINE_USER_PASS: ${{ secrets.STARLINE_USER_PASS }}
+#          TELEGRAM_NOTIFY_CHAT_ID: ${{ secrets.TELEGRAM_NOTIFY_CHAT_ID }}
+#        run: ./deploy.sh

@@ -1,0 +1,67 @@
+# =============================================================================
+#  .gitignore для auto-helper
+# =============================================================================
+#  Правило №1: в репозитории не должно быть секретов и пользовательских данных.
+#  Если файл с секретом уже попал в git — .gitignore его не удалит из истории,
+#  см. раздел «Вычистить историю» в docs/SECRETS.md.
+# =============================================================================
+
+# --- Результаты сборки ---
+target/
+build/
+out/
+*.jar
+*.war
+!**/gradle/wrapper/gradle-wrapper.jar
+
+# --- IDE и редакторы ---
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+*.swp
+*~
+
+# --- ОС ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- СЕКРЕТЫ: не коммитить никогда ---
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.jks
+*.keystore
+*.key
+secrets/
+credentials.json
+
+# Локальные профили Spring Boot с реальными значениями
+application-local.properties
+application-local.yml
+application-local.yaml
+application-secret.properties
+**/application-local.properties
+
+# --- Локальная база данных (содержит логи пользователей!) ---
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+data/
+src/main/db_auto_helper.db
+
+# --- Логи и временные файлы ---
+*.log
+logs/
+tmp/
+temp/

@@ -1,12 +1,69 @@
 package com.example.autoHelperBot.specs;
 
-public class Constants {
+import java.util.List;
 
-    public static final String USER_EMAIL = "user@example.com";
-    public static final String USER_ID = "0";
-    public static final String DEVICE_ID = "000000000000000";
-    public static final String APP_ID = "32111";
-    public static final String APP_SECRET = "YOUR_APP_SECRET";
-    public static final String USER_PASS = "YOUR_USER_PASS_HASH";
-    public static final String DB_PATH = "src/main/db_auto_helper.db";
+/**
+ * Константы приложения
+ */
+public final class Constants {
+
+    /** Утилитарный класс — создавать экземпляры не нужно. */
+    private Constants() {
+        throw new AssertionError("Утилитарный класс не предназначен для создания экземпляров");
+    }
+
+    /**
+     * DDL-скрипты создания схемы.
+     * <p>{@code IF NOT EXISTS} делает инициализацию идемпотентной.
+     */
+    public static final List<String> SCHEMA_DDL = List.of(
+            """
+            CREATE TABLE IF NOT EXISTS requests (
+                id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_name    TEXT NOT NULL,
+                command_bot  TEXT NOT NULL,
+                request_time TEXT NOT NULL
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS engine (
+                id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+                oil_change_mileage TEXT NOT NULL,
+                mileage_replacement TEXT NOT NULL,
+                create_time        TEXT NOT NULL
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS transmission (
+                id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+                oil_change_mileage TEXT NOT NULL,
+                mileage_replacement TEXT NOT NULL,
+                create_time        TEXT NOT NULL
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS errors (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                code        TEXT NOT NULL,
+                description TEXT NOT NULL,
+                timestamp   TEXT NOT NULL,
+                create_time TEXT NOT NULL
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS admins (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                name        TEXT NOT NULL,
+                create_time TEXT NOT NULL
+            )
+            """
+    );
+
+    /**
+     * Максимальная длина одного сообщения Telegram.
+     */
+    public static final int TELEGRAM_MAX_MESSAGE_LENGTH = 4096;
+
+    /** Сколько последних запросов показывает команда {@code /requests}. */
+    public static final int REQUESTS_HISTORY_LIMIT = 5;
 }

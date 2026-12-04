@@ -1,0 +1,38 @@
+# =============================================================================
+#  ШАБЛОН локального конфига для разработки
+# =============================================================================
+#  Как пользоваться:
+#    1) скопируйте этот файл в src/main/resources/application-local.properties
+#       (без суффикса .example);
+#    2) впишите реальные значения;
+#    3) запустите приложение с активным профилем local:
+#         SPRING_PROFILES_ACTIVE=local
+#       либо в IntelliJ IDEA: Run/Debug Configuration -> Environment variables ->
+#         SPRING_PROFILES_ACTIVE=local
+#
+#  Файл application-local.properties находится в .gitignore и НИКОГДА не должен
+#  попадать в git. Этот шаблон (.example) коммитится и содержит только заглушки.
+#  Альтернатива без файла — обычные переменные окружения, см. .env.example.
+# =============================================================================
+
+bot.name=AutoHelperQashqaiBot
+bot.token=ВСТАВЬТЕ_ТОКЕН_ОТ_BOTFATHER
+
+starline.app-id=ВСТАВЬТЕ_APP_ID
+starline.app-secret=ВСТАВЬТЕ_APP_SECRET
+starline.user-email=ВСТАВЬТЕ_EMAIL
+starline.user-pass=ВСТАВЬТЕ_ХЕШ_ПАРОЛЯ
+starline.user-id=ВСТАВЬТЕ_USER_ID
+starline.device-id=ВСТАВЬТЕ_DEVICE_ID
+starline.user-ip=
+starline.zone-id=Asia/Barnaul
+
+telegram.notify-chat-id=ВСТАВЬТЕ_CHAT_ID
+# Список разрешённых chat_id через запятую; можно оставить пустым.
+telegram.allowed-chat-ids=
+
+# Локальная БД — отдельный файл, чтобы не мешать «боевой» базе.
+app.db-path=data/auto_helper-local.db
+# Для отладки удобно проверять пробег чаще (например, каждые 2 минуты).
+app.mileage-check.initial-delay-ms=30000
+app.mileage-check.period-ms=120000

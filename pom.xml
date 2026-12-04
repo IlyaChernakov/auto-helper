@@ -2,84 +2,88 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
+
+    <!--
+        auto-helper — Telegram-бот для телематики Starline.
+        Родительский POM задаёт согласованные версии Spring Boot и плагинов.
+    -->
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
         <version>3.4.2</version>
-        <relativePath/> <!-- lookup parent from repository -->
+        <relativePath/> <!-- искать родителя в репозитории, а не рядом с проектом -->
     </parent>
+
     <groupId>com.example</groupId>
-    <artifactId>helper1</artifactId>
+    <!--
+        Было "helper1": имя artifactId не совпадало с name и с именем jar.
+        Теперь jar называется auto-helper-<version>.jar, как и ожидается в документации.
+    -->
+    <artifactId>auto-helper</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <name>auto-helper</name>
-    <description>Demo project for Spring Boot</description>
-    <url/>
-    <licenses>
-        <license/>
-    </licenses>
-    <developers>
-        <developer/>
-    </developers>
-    <scm>
-        <connection/>
-        <developerConnection/>
-        <tag/>
-        <url/>
-    </scm>
+    <description>Telegram-бот: пробег и ошибки OBD из Starline, напоминания о замене масла</description>
+
     <properties>
         <java.version>17</java.version>
+        <!-- Версии библиотек, которыми не управляет Spring Boot parent. -->
+        <telegrambots.version>6.5.0</telegrambots.version>
+        <json.version>20220924</json.version>
+        <sqlite-jdbc.version>3.48.0.0</sqlite-jdbc.version>
     </properties>
+
     <dependencies>
+        <!-- Ядро Spring Boot + логирование (SLF4J/Logback). -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter</artifactId>
         </dependency>
 
+        <!--
+            Telebot для long polling.
+            ВАЖНО: spring-boot-starter-web здесь не нужен — бот не поднимает
+            веб-сервер (вебхуки не используются), а Tomcat только зря расходовал
+            память. Зависимость удалена.
+        -->
         <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-web</artifactId>
+            <groupId>org.telegram</groupId>
+            <artifactId>telegrambots</artifactId>
+            <version>${telegrambots.version}</version>
         </dependency>
 
+        <!-- Разбор JSON-ответов Starline. -->
+        <dependency>
+            <groupId>org.json</groupId>
+            <artifactId>json</artifactId>
+            <version>${json.version}</version>
+        </dependency>
+
+        <!-- JDBC-драйвер SQLite (локальное хранилище истории). -->
+        <dependency>
+            <groupId>org.xerial</groupId>
+            <artifactId>sqlite-jdbc</artifactId>
+            <version>${sqlite-jdbc.version}</version>
+        </dependency>
+
+        <!--
+            Удалённые зависимости:
+              * lombok            — после рефакторинга код не использует Lombok
+                                    (логирование через SLF4J напрямую). Это
+                                    заодно снимает проблему: Lombok 1.18.26
+                                    ломал сборку на JDK 21+;
+              * gson              — не использовался, JSON разбирается через org.json;
+              * hibernate-community-dialects — JPA/Hibernate в проекте не используются,
+                                    таблицы создаются обычным DDL в SQLiteHelper;
+              * commons-codec     — вообще не был объявлен, хотя DigestUtils из него
+                                    использовался (приезжал транзитивно). MD5 теперь
+                                    считается средствами JDK.
+        -->
+
+        <!-- JUnit 5, AssertJ, Mockito: тесты. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
-        </dependency>
-
-        <dependency>
-            <groupId>org.telegram</groupId>
-            <artifactId>telegrambots</artifactId>
-            <version>6.5.0</version>
-        </dependency>
-
-        <dependency>
-            <groupId>org.projectlombok</groupId>
-            <artifactId>lombok</artifactId>
-            <version>1.18.26</version>
-            <scope>provided</scope>
-        </dependency>
-
-        <dependency>
-            <groupId>org.json</groupId>
-            <artifactId>json</artifactId>
-            <version>20220924</version>
-        </dependency>
-
-        <dependency>
-            <groupId>com.google.code.gson</groupId>
-            <artifactId>gson</artifactId>
-            <version>2.8.9</version> <!-- Убедитесь, что используете последнюю версию -->
-        </dependency>
-
-        <dependency>
-            <groupId>org.xerial</groupId>
-            <artifactId>sqlite-jdbc</artifactId>
-            <version>3.48.0.0</version>
-        </dependency>
-
-        <dependency>
-            <groupId>org.hibernate.orm</groupId>
-            <artifactId>hibernate-community-dialects</artifactId>
         </dependency>
     </dependencies>
 
