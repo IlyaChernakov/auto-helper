@@ -45,8 +45,6 @@ public class AppConfig {
         try {
             zone = ZoneId.of(starlineProperties.zoneId());
         } catch (RuntimeException ex) {
-            // Неверный часовой пояс в конфиге не должен ронять приложение —
-            // откатываемся на UTC и сообщаем об этом в лог выше по стеку.
             zone = ZoneOffset.UTC;
         }
         return new DateTimes(zone);

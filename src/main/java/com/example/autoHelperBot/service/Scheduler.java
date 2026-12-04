@@ -68,8 +68,6 @@ public class Scheduler {
         try {
             currentMileage = apiStarline.getMileage();
         } catch (StarlineApiException e) {
-            // Планировщик не должен «умирать» из-за временной недоступности API:
-            // логируем и ждём следующего запуска.
             log.error("Проверка порогов пропущена: не удалось получить пробег", e);
             return;
         }
@@ -110,8 +108,6 @@ public class Scheduler {
         if (currentMileage < thresholdMileage) {
             return;
         }
-        // Уведомляем один раз на порог: повторный запуск с тем же значением
-        // не должен снова слать сообщение.
         if (Objects.equals(notifiedThresholds.get(key), thresholdMileage)) {
             log.debug("Уведомление по '{}' уже отправлено для порога {} км", key, thresholdMileage);
             return;
