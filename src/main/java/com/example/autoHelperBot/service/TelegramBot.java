@@ -24,6 +24,30 @@ import java.util.Set;
 
 /**
  * Telegram-бот: принимает сообщения (long polling) и маршрутизирует команды.
+ *
+ * <p><b>Что изменилось по сравнению с исходной версией:</b>
+ * <ol>
+ *   <li>Конфигурация внедряется через {@link BotProperties} /
+ *       {@link TelegramProperties} вместо {@code @Value}-полей в {@code BotConfig}.
+ *       Токен передаётся в {@code super(token)} — это рекомендованный способ в
+ *       telegrambots 6.x (переопределение {@code getBotToken()} устарело).</li>
+ *   <li>Дублирование веток «команда по умолчанию» и «обычное сообщение»
+ *       устранено: {@link #handleMessage} возвращает текст ответа, а отправка
+ *       выполняется в одном месте.</li>
+ *   <li>Ошибки больше не проглатываются молча. Раньше было
+ *       {@code catch (TelegramApiException ignored) {}} и импорт
+ *       {@code org.springframework.expression.ParseException} — не тот класс
+ *       исключения. Теперь сбой логируется и пользователь получает понятный
+ *       ответ, а не тишину.</li>
+ *   <li>Добавлен необязательный «белый список» чатов
+ *       ({@code telegram.allowed-chat-ids}). Пустой список — прежнее поведение
+ *       «доступ всем».</li>
+ *   <li>Слишком длинные ответы (например, длинный список ошибок OBD) обрезаются
+ *       до лимита Telegram в {@value Constants#TELEGRAM_MAX_MESSAGE_LENGTH}
+ *       символов — иначе {@code execute} падал и пользователь не получал ничего.</li>
+ *   <li>Время формирования ответа берётся из {@link DateTimes}, а не из
+ *       продублированного локального метода с зашитым часовым поясом.</li>
+ * </ol>
  */
 @Component
 public class TelegramBot extends TelegramLongPollingBot {
@@ -39,6 +63,7 @@ public class TelegramBot extends TelegramLongPollingBot {
     private final ApiStarline apiStarline;
     private final DateTimes dateTimes;
 
+    /** Пустой набор означает «без ограничений» (прежнее поведение). */
     private final Set<Long> allowedChatIds;
 
     public TelegramBot(BotProperties botProperties,
@@ -46,7 +71,8 @@ public class TelegramBot extends TelegramLongPollingBot {
                        SQLiteHelper dbHelper,
                        ApiStarline apiStarline,
                        DateTimes dateTimes) {
-
+        // Токен передаём в родительский конструктор: с версии 6.x это штатный
+        // способ, а переопределение getBotToken() помечено как устаревшее.
         super(botProperties.token());
         this.botProperties = botProperties;
         this.telegramProperties = telegramProperties;
@@ -63,6 +89,11 @@ public class TelegramBot extends TelegramLongPollingBot {
 
     /**
      * Обрабатывает входящее обновление.
+     *
+     * <p>Метод не бросает исключений наружу: любая ошибка должна превратиться
+     * в понятное сообщение пользователю и запись в лог, иначе библиотека
+     * просто сбросит обновление и диалог «зависнет».
+     *
      * @param update обновление от Telegram
      */
     @Override
@@ -160,7 +191,7 @@ public class TelegramBot extends TelegramLongPollingBot {
                 yield requestsCommandReceived();
             }
             default -> {
-                // Неизвестная команда
+                // Неизвестная команда — ведём себя как с обычным текстом.
                 recordRequest(userName, "сообщение: \"" + text + "\"");
                 yield unknownMessageResponse(text);
             }
@@ -217,7 +248,8 @@ public class TelegramBot extends TelegramLongPollingBot {
     private String thresholdCommandReceived(long chatId, String argument, boolean isEngine) {
         String unit = isEngine ? "двигателе" : "АКПП";
         if (!isPositiveInteger(argument)) {
-
+            // Раньше принималось любое целое, включая 0 и отрицательные значения,
+            // что давало бессмысленный «порог» в прошлом.
             return "Ошибка: аргумент должен быть положительным целым числом километров.\n"
                     + "Пример: " + (isEngine ? "/engine 8000" : "/trans 60000");
         }
@@ -269,7 +301,8 @@ public class TelegramBot extends TelegramLongPollingBot {
             return "Запросов пока нет";
         }
         StringBuilder answer = new StringBuilder();
-
+        // Запрос вернул записи от новых к старым — разворачиваем,
+        // чтобы пользователь читал историю в хронологическом порядке.
         for (int i = records.size() - 1; i >= 0; i--) {
             RequestRecord record = records.get(i);
             answer.append("№ ").append(record.id()).append(' ')
@@ -286,6 +319,11 @@ public class TelegramBot extends TelegramLongPollingBot {
 
     /**
      * Отправляет текстовое сообщение в чат.
+     *
+     * <p>Метод публичный: его использует {@link Scheduler} для напоминаний,
+     * поэтому отдельная копия HTTP-отправки с захардкоженным токеном
+     * больше не нужна.
+     *
      * @param chatId id чата
      * @param text   текст сообщения (автоматически обрезается до лимита Telegram)
      */
@@ -296,6 +334,8 @@ public class TelegramBot extends TelegramLongPollingBot {
         try {
             execute(message);
         } catch (TelegramApiException e) {
+            // Раньше здесь стояло catch (TelegramApiException ignored) {},
+            // из-за чего сбой отправки был невидим в логах.
             log.error("Не удалось отправить сообщение в чат {}", chatId, e);
         }
     }

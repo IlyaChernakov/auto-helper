@@ -68,6 +68,11 @@ SQLite (engine, transmission, errors, requests, admins)
   (getCode → getToken → user/login → auth.slid), получает cookie `slnet` и кэширует её на
   10 минут, чтобы не проходить авторизацию заново на каждую команду. При ответе 401/403
   cookie сбрасывается и запрос повторяется один раз.
+- В запросе `user/login` **всегда** отправляется заголовок `user_ip` — Starline может
+  отклонять авторизацию без него. Адрес задаётся параметром `starline.user-ip`, а если он
+  пуст — определяется автоматически (`ClientIpResolver`): сначала внешний IP через
+  публичный сервис, при неудаче — локальный адрес машины. Найденное значение кэшируется
+  на 30 минут; в лог адрес попадает в замаскированном виде.
 - Результаты запросов ошибок сохраняются в таблицу `errors`, пороги замены масла — в `engine` и `transmission`.
 
 Планировщик уведомлений:
@@ -125,7 +130,10 @@ auto-helper/
     ├── service/
     │   ├── TelegramBot.java                 — роутер команд и отправка ответов
     │   ├── ApiStarline.java                 — клиент Starline API, цепочка авторизации, кэш cookie
-    │   └── Scheduler.java                   — @Scheduled-проверка порогов и уведомления
+    │   ├── Scheduler.java                   — @Scheduled-проверка порогов и уведомления
+    │   ├── ClientIpResolver.java            — значение заголовка user_ip: конфиг → автоопределение → локальный
+    │   ├── PublicIpDetector.java            — определение внешнего IP через публичные сервисы
+    │   └── IpDetector.java                  — интерфейс источника IP (подменяется в тестах)
     ├── specs/
     │   ├── SQLiteHelper.java                — Spring-бин: соединение на операцию, WAL, авто-создание схемы
     │   └── Constants.java                   — DDL-схема и паттерны, без секретов
@@ -134,6 +142,7 @@ auto-helper/
 
 src/test/java/com/example/autoHelperBot/     — JUnit 5 тесты
 ├── config/PropertiesBindingTest.java        — имена ключей конфигурации, значения по умолчанию
+├── service/ClientIpResolverTest.java         — приоритет источников user_ip, кэш, маскирование
 ├── specs/SQLiteHelperTest.java              — схема БД, пороги, конкурентная запись, /requests
 └── util/DateTimesTest.java                  — формат даты и часовой пояс
 ```
@@ -198,7 +207,7 @@ src/test/java/com/example/autoHelperBot/     — JUnit 5 тесты
 | `starline.user-pass` | `STARLINE_USER_PASS` | пусто | Хеш пароля аккаунта Starline (именно его принимает API, не открытый пароль) |
 | `starline.user-id` | `STARLINE_USER_ID` | пусто | ID пользователя Starline |
 | `starline.device-id` | `STARLINE_DEVICE_ID` | пусто | ID устройства (телематического блока), с которого читаются OBD-параметры |
-| `starline.user-ip` | `STARLINE_USER_IP` | пусто | Необязательный заголовок `user_ip` в запросе `user/login`; если пусто — не отправляется |
+| `starline.user-ip` | `STARLINE_USER_IP` | пусто (автоопределение) | Значение заголовка `user_ip` в запросе `user/login`. Отправляется **всегда** (Starline может блокировать запросы без него): если пусто — внешний IP определяется автоматически, иначе берётся локальный адрес. Задавайте явно при работе за прокси/NAT |
 | `starline.zone-id` | `STARLINE_ZONE_ID` | `Asia/Barnaul` | Часовой пояс для отображения времени ошибок OBD |
 | `telegram.notify-chat-id` | `TELEGRAM_NOTIFY_CHAT_ID` | пусто | Chat id чата, в который планировщик присылает уведомления о замене масла |
 | `telegram.allowed-chat-ids` | `TELEGRAM_ALLOWED_CHAT_IDS` | пусто | Список chat id, которым разрешено пользоваться ботом (ограничение доступа) |
@@ -271,4 +280,5 @@ MILEAGE_CHECK_INITIAL_DELAY_MS=120000
 
 ## Лицензия и автор
 
-Автор: [IlyaChernakov](https://github.com/IlyaChernakov) — проект <https://github.com/IlyaChernakov/auto-helper>.
+Автор: [BOCTOK22rus](https://github.com/BOCTOK22rus) — проект <https://github.com/BOCTOK22rus/auto-helper>.
+Лицензия в репозитории не указана; для использования кода уточните условия у автора.

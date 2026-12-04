@@ -24,6 +24,8 @@ starline.user-email=ВСТАВЬТЕ_EMAIL
 starline.user-pass=ВСТАВЬТЕ_ХЕШ_ПАРОЛЯ
 starline.user-id=ВСТАВЬТЕ_USER_ID
 starline.device-id=ВСТАВЬТЕ_DEVICE_ID
+# user_ip для Starline: пусто = определить внешний IP автоматически.
+# Укажите адрес явно, если приложение за прокси/NAT.
 starline.user-ip=
 starline.zone-id=Asia/Barnaul
 

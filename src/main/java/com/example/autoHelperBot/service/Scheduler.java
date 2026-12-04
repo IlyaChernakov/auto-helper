@@ -17,6 +17,26 @@ import java.util.function.Supplier;
 /**
  * Планировщик: раз в час сверяет текущий пробег с сохранёнными порогами
  * замены масла и присылает напоминание в Telegram.
+ *
+ * <p><b>Что изменилось по сравнению с исходной версией:</b>
+ * <ol>
+ *   <li>Класс был {@code abstract} и создавался в {@code main} как анонимный
+ *       подкласс с собственным {@link java.util.concurrent.ScheduledExecutorService}.
+ *       Это работало в обход Spring: бин не управлялся контейнером, а первая
+ *       проверка запускалась с нулевой задержкой, ещё до готовности приложения.
+ *       Теперь это обычный {@code @Component} с {@code @Scheduled} —
+ *       расписанием управляет Spring, а параметры берутся из конфигурации.</li>
+ *   <li>chat_id для уведомлений был зашит строковой константой прямо в коде
+ *       этого класса. Теперь он берётся из {@code telegram.notify-chat-id}.</li>
+ *   <li>Чтение порога из БД могло упасть на пустой таблице
+ *       ({@code Integer.parseInt} от {@code null}). Теперь используются
+ *       {@link OptionalInt} и явные проверки.</li>
+ *   <li>Напоминание отправлялось каждый час бесконечно, пока пробег больше
+ *       порога. Теперь уведомление отправляется <b>один раз на каждый новый
+ *       порог</b> (см. {@link #notifiedThresholds}).</li>
+ *   <li>Отправка шла «сырым» HTTP на захардкоженный URL с токеном внутри.
+ *       Теперь используется {@link TelegramBot} — единая точка отправки.</li>
+ * </ol>
  */
 @Component
 public class Scheduler {
@@ -54,6 +74,13 @@ public class Scheduler {
 
     /**
      * Точка входа планировщика.
+     *
+     * <p>{@code fixedDelayString} (а не {@code fixedRate}) выбран намеренно:
+     * следующая проверка отсчитывается от <b>завершения</b> предыдущей, поэтому
+     * зависший запрос к Starline не приведёт к наложению запусков.
+     *
+     * <p>Значения по умолчанию в аннотации должны совпадать со значениями в
+     * {@code application.properties} и {@code AppProperties.MileageCheck}.
      */
     @Scheduled(
             initialDelayString = "${app.mileage-check.initial-delay-ms:600000}",
@@ -68,6 +95,8 @@ public class Scheduler {
         try {
             currentMileage = apiStarline.getMileage();
         } catch (StarlineApiException e) {
+            // Планировщик не должен «умирать» из-за временной недоступности API:
+            // логируем и ждём следующего запуска.
             log.error("Проверка порогов пропущена: не удалось получить пробег", e);
             return;
         }
@@ -108,6 +137,8 @@ public class Scheduler {
         if (currentMileage < thresholdMileage) {
             return;
         }
+        // Уведомляем один раз на порог: повторный запуск с тем же значением
+        // не должен снова слать сообщение.
         if (Objects.equals(notifiedThresholds.get(key), thresholdMileage)) {
             log.debug("Уведомление по '{}' уже отправлено для порога {} км", key, thresholdMileage);
             return;

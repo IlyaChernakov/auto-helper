@@ -27,6 +27,38 @@ import java.util.List;
 
 /**
  * Клиент API телематики Starline (пробег и ошибки OBD).
+ *
+ * <p><b>Что изменилось по сравнению с исходной версией:</b>
+ * <ol>
+ *   <li>Класс был набором {@code public static} методов со статическим полем
+ *       {@code new SQLiteHelper()} — то есть обходил Spring и держал собственное
+ *       соединение с БД. Теперь это обычный Spring-бин ({@code @Service}) с
+ *       внедрёнными зависимостями.</li>
+ *   <li>Авторизация выполнялась заново на <b>каждую</b> команду: 4 HTTP-запроса
+ *       подряд (getCode → getToken → user/login → auth.slid). Теперь cookie
+ *       сессии кэшируется на {@value #COOKIE_TTL_MINUTES} минут и
+ *       переиспользуется, а при ответе 401/403 сбрасывается и запрашивается
+ *       заново (см. {@code fetchDeviceJson}).</li>
+ *   <li>Запросы шли через {@link java.net.HttpURLConnection} без таймаутов:
+ *       зависший ответ Starline блокировал поток бота навсегда. Теперь
+ *       {@link HttpClient} с таймаутами подключения и запроса (см. {@code AppConfig}).</li>
+ *   <li>{@code @SneakyThrows} скрывал checked-исключения, а ошибки бросались
+ *       как {@code RuntimeException("Failed : HTTP error code : " + code)} без
+ *       указания операции. Теперь все сбои — {@link StarlineApiException}
+ *       с понятным описанием, что именно упало.</li>
+ *   <li>MD5 считался через {@code org.apache.commons.codec.digest.DigestUtils},
+ *       хотя зависимость {@code commons-codec} в {@code pom.xml} не объявлена
+ *       (она «приезжала» транзитивно). Заменено на JDK
+ *       {@link java.security.MessageDigest} — лишняя неявная зависимость убрана.</li>
+ * </ol>
+ *
+ * <p>Цепочка авторизации Starline (как и в исходном коде):
+ * <pre>
+ *   code  = getCode(appId, md5(appSecret))
+ *   token = getToken(appId, md5(appSecret + code))
+ *   slid  = user/login(token, email, passHash)
+ *   cookie slnet = auth.slid(slid)
+ * </pre>
  */
 @Service
 public class ApiStarline {
@@ -44,7 +76,8 @@ public class ApiStarline {
     private static final String COOKIE_NAME = "slnet";
 
     /**
-     * Время жизни кэша cookie. Небольшой запас относительно реального TTL.
+     * Время жизни кэша cookie. Небольшой запас относительно реального TTL:
+     * лучше обновить сессию чуть раньше, чем получить 401 в середине команды.
      */
     private static final long COOKIE_TTL_MINUTES = 10;
 
@@ -54,6 +87,7 @@ public class ApiStarline {
     private final SQLiteHelper dbHelper;
     private final DateTimes dateTimes;
     private final HttpClient httpClient;
+    private final ClientIpResolver clientIpResolver;
 
     /** Замок, чтобы несколько потоков не выполняли авторизацию одновременно. */
     private final Object authLock = new Object();
@@ -64,11 +98,13 @@ public class ApiStarline {
     public ApiStarline(StarlineProperties properties,
                        SQLiteHelper dbHelper,
                        DateTimes dateTimes,
-                       HttpClient httpClient) {
+                       HttpClient httpClient,
+                       ClientIpResolver clientIpResolver) {
         this.properties = properties;
         this.dbHelper = dbHelper;
         this.dateTimes = dateTimes;
         this.httpClient = httpClient;
+        this.clientIpResolver = clientIpResolver;
     }
 
     // -----------------------------------------------------------------------
@@ -96,6 +132,10 @@ public class ApiStarline {
 
     /**
      * Возвращает список текущих ошибок OBD и сохраняет их в локальную БД.
+     *
+     * <p>Побочный эффект (запись в БД) сохранён из исходной версии: каждая
+     * обнаруженная ошибка попадает в таблицу {@code errors} — это история
+     * неисправностей автомобиля.
      *
      * @return список ошибок; пустой список, если ошибок нет
      */
@@ -131,6 +171,9 @@ public class ApiStarline {
 
     /**
      * Возвращает cookie сессии Starline, при необходимости обновляя её.
+     *
+     * <p>Двойная проверка (до и внутри {@code synchronized}) — стандартный
+     * приём «ленивой» инициализации: типичный путь не берёт блокировку.
      *
      * @return значение cookie {@code slnet}
      */
@@ -227,12 +270,12 @@ public class ApiStarline {
                 .timeout(REQUEST_TIMEOUT)
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .header("token", token)
+                // Starline может блокировать авторизацию без заголовка user_ip,
+                // поэтому отправляем его ВСЕГДА. Значение берётся из
+                // starline.user-ip, а если он не задан — определяется
+                // автоматически (см. ClientIpResolver).
+                .header("user_ip", clientIpResolver.resolve())
                 .POST(HttpRequest.BodyPublishers.ofString(formBody, StandardCharsets.UTF_8));
-        // Заголовок user_ip необязателен: отправляем только если он задан в конфиге
-        // (раньше IP был зашит в код константой).
-        if (!properties.userIp().isEmpty()) {
-            builder.header("user_ip", properties.userIp());
-        }
 
         JSONObject json = parseJson(executeForBody(builder.build(), "user/login"), "user/login");
         try {
