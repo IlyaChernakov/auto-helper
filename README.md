@@ -4,8 +4,6 @@
 Бот читает телематику Starline (пробег и ошибки OBD), хранит пороги замены масла в локальной базе
 SQLite и раз в час проверяет, не пора ли менять масло в двигателе или в АКПП.
 
-- Репозиторий: <https://github.com/BOCTOK22rus/auto-helper>
-- Бот: `@AutoHelperQashqaiBot`
 - Стек: Java 17, Spring Boot 3.4.2, Maven
 
 ## Возможности
@@ -199,7 +197,7 @@ src/test/java/com/example/autoHelperBot/     — JUnit 5 тесты
 | Ключ | Переменная окружения | Значение по умолчанию | Описание |
 | --- | --- | --- | --- |
 | `spring.application.name` | — | `auto-helper` | Имя приложения Spring Boot |
-| `bot.name` | `BOT_NAME` | `AutoHelperQashqaiBot` | Имя бота в Telegram (должно совпадать с реальным) |
+| `bot.name` | `BOT_NAME` | `Bot` | Имя бота в Telegram (должно совпадать с реальным) |
 | `bot.token` | `BOT_TOKEN` | пусто | Токен бота, полученный от @BotFather |
 | `starline.app-id` | `STARLINE_APP_ID` | пусто | `appId` приложения, созданного в кабинете разработчика Starline |
 | `starline.app-secret` | `STARLINE_APP_SECRET` | пусто | Секрет приложения Starline; используется для расчёта MD5 в цепочке авторизации |
@@ -214,19 +212,6 @@ src/test/java/com/example/autoHelperBot/     — JUnit 5 тесты
 | `app.db-path` | `APP_DB_PATH` | `data/auto_helper.db` | Путь к файлу базы данных SQLite |
 | `app.mileage-check.initial-delay-ms` | `MILEAGE_CHECK_INITIAL_DELAY_MS` | `600000` | Задержка перед первым запуском проверки пробега, мс (10 минут) |
 | `app.mileage-check.period-ms` | `MILEAGE_CHECK_PERIOD_MS` | `3600000` | Период проверки пробега, мс (1 час) |
-
-## Хранение секретов
-
-Репозиторий публичный, поэтому токенов, паролей и идентификаторов устройств в нём нет:
-
-- в `src/main/resources/application.properties` закоммичены только плейсхолдеры `${ENV:default}`;
-- локально секреты задаются в `src/main/resources/application-local.properties` (файл в `.gitignore`)
-  и включаются профилем `SPRING_PROFILES_ACTIVE=local`, либо через переменные окружения;
-- в CI значения берутся из зашифрованных secrets GitHub Actions;
-- шаблон переменных без реальных значений — `.env.example`.
-
-Подробный порядок работы с секретами и ротации ключей — в [docs/SECRETS.md](docs/SECRETS.md).
-Никогда не коммитьте `application-local.properties`, `.env` и реальные значения в README, issues и логи.
 
 ## Схема базы данных
 
@@ -275,10 +260,3 @@ MILEAGE_CHECK_INITIAL_DELAY_MS=120000
 - База SQLite локальная: миграций и автоматического резервного копирования нет.
 - Команда `/requests` показывает только 5 последних запросов.
 - Пороги замены масла задаются в километрах и не учитывают время/моточасы.
-
-Идеи развития и более подробный разбор ограничений — в [docs/IMPROVEMENTS.md](docs/IMPROVEMENTS.md).
-
-## Лицензия и автор
-
-Автор: [BOCTOK22rus](https://github.com/BOCTOK22rus) — проект <https://github.com/BOCTOK22rus/auto-helper>.
-Лицензия в репозитории не указана; для использования кода уточните условия у автора.

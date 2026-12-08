@@ -27,38 +27,6 @@ import java.util.List;
 
 /**
  * Клиент API телематики Starline (пробег и ошибки OBD).
- *
- * <p><b>Что изменилось по сравнению с исходной версией:</b>
- * <ol>
- *   <li>Класс был набором {@code public static} методов со статическим полем
- *       {@code new SQLiteHelper()} — то есть обходил Spring и держал собственное
- *       соединение с БД. Теперь это обычный Spring-бин ({@code @Service}) с
- *       внедрёнными зависимостями.</li>
- *   <li>Авторизация выполнялась заново на <b>каждую</b> команду: 4 HTTP-запроса
- *       подряд (getCode → getToken → user/login → auth.slid). Теперь cookie
- *       сессии кэшируется на {@value #COOKIE_TTL_MINUTES} минут и
- *       переиспользуется, а при ответе 401/403 сбрасывается и запрашивается
- *       заново (см. {@code fetchDeviceJson}).</li>
- *   <li>Запросы шли через {@link java.net.HttpURLConnection} без таймаутов:
- *       зависший ответ Starline блокировал поток бота навсегда. Теперь
- *       {@link HttpClient} с таймаутами подключения и запроса (см. {@code AppConfig}).</li>
- *   <li>{@code @SneakyThrows} скрывал checked-исключения, а ошибки бросались
- *       как {@code RuntimeException("Failed : HTTP error code : " + code)} без
- *       указания операции. Теперь все сбои — {@link StarlineApiException}
- *       с понятным описанием, что именно упало.</li>
- *   <li>MD5 считался через {@code org.apache.commons.codec.digest.DigestUtils},
- *       хотя зависимость {@code commons-codec} в {@code pom.xml} не объявлена
- *       (она «приезжала» транзитивно). Заменено на JDK
- *       {@link java.security.MessageDigest} — лишняя неявная зависимость убрана.</li>
- * </ol>
- *
- * <p>Цепочка авторизации Starline (как и в исходном коде):
- * <pre>
- *   code  = getCode(appId, md5(appSecret))
- *   token = getToken(appId, md5(appSecret + code))
- *   slid  = user/login(token, email, passHash)
- *   cookie slnet = auth.slid(slid)
- * </pre>
  */
 @Service
 public class ApiStarline {
@@ -76,8 +44,7 @@ public class ApiStarline {
     private static final String COOKIE_NAME = "slnet";
 
     /**
-     * Время жизни кэша cookie. Небольшой запас относительно реального TTL:
-     * лучше обновить сессию чуть раньше, чем получить 401 в середине команды.
+     * Время жизни кэша cookie.
      */
     private static final long COOKIE_TTL_MINUTES = 10;
 
@@ -132,11 +99,6 @@ public class ApiStarline {
 
     /**
      * Возвращает список текущих ошибок OBD и сохраняет их в локальную БД.
-     *
-     * <p>Побочный эффект (запись в БД) сохранён из исходной версии: каждая
-     * обнаруженная ошибка попадает в таблицу {@code errors} — это история
-     * неисправностей автомобиля.
-     *
      * @return список ошибок; пустой список, если ошибок нет
      */
     public List<ObdError> getErrors() {
@@ -171,10 +133,6 @@ public class ApiStarline {
 
     /**
      * Возвращает cookie сессии Starline, при необходимости обновляя её.
-     *
-     * <p>Двойная проверка (до и внутри {@code synchronized}) — стандартный
-     * приём «ленивой» инициализации: типичный путь не берёт блокировку.
-     *
      * @return значение cookie {@code slnet}
      */
     private String getCookie() {
@@ -320,10 +278,6 @@ public class ApiStarline {
 
     /**
      * Запрашивает данные устройства и разбирает JSON.
-     *
-     * <p>При 401/403 (истекла сессия) cookie сбрасывается и запрос повторяется
-     * один раз — пользователю не нужно повторять команду.
-     *
      * @param path      путь относительно {@code /device/{deviceId}}, например {@code /obd_params}
      * @param operation имя операции для сообщений об ошибках
      * @return разобранный JSON-ответ
@@ -374,11 +328,6 @@ public class ApiStarline {
 
     /**
      * Выполняет запрос и возвращает тело ответа, требуя успешный HTTP-статус.
-     *
-     * <p>Используется для методов авторизации: любой ответ кроме 200 для них —
-     * ошибка (в отличие от запросов к устройству, где 401 обрабатывается
-     * повторной авторизацией).
-     *
      * @param request   запрос
      * @param operation имя операции для сообщений об ошибках
      * @return тело ответа
@@ -429,9 +378,6 @@ public class ApiStarline {
     /**
      * Достаёт русское описание ошибки OBD.
      *
-     * <p>Starline может не содержать перевод для конкретного кода, поэтому
-     * поведение защищено от {@code null}.
-     *
      * @param item объект ошибки из ответа API
      * @return описание ошибки
      */
@@ -460,9 +406,6 @@ public class ApiStarline {
     /**
      * Считает MD5-хеш в hex-представлении.
      *
-     * <p>Starline требует именно MD5 от секрета/пароля. Реализовано средствами
-     * JDK, чтобы не зависеть от {@code commons-codec} (см. javadoc класса).
-     *
      * @param text исходная строка
      * @return 32 символа hex в нижнем регистре
      */
@@ -472,14 +415,11 @@ public class ApiStarline {
             byte[] bytes = digest.digest(text.getBytes(StandardCharsets.UTF_8));
             StringBuilder hex = new StringBuilder(bytes.length * 2);
             for (byte b : bytes) {
-                // Ручное кодирование полубайтов: String.format("%02x", b)
-                // для отрицательных байт даёт неверный результат.
                 hex.append(Character.forDigit((b >> 4) & 0xF, 16));
                 hex.append(Character.forDigit(b & 0xF, 16));
             }
             return hex.toString();
         } catch (NoSuchAlgorithmException e) {
-            // MD5 обязателен по спецификации JVM — сюда попасть невозможно.
             throw new IllegalStateException("MD5 недоступен в текущей JVM", e);
         }
     }

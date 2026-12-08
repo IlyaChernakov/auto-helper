@@ -24,30 +24,6 @@ import java.util.Set;
 
 /**
  * Telegram-бот: принимает сообщения (long polling) и маршрутизирует команды.
- *
- * <p><b>Что изменилось по сравнению с исходной версией:</b>
- * <ol>
- *   <li>Конфигурация внедряется через {@link BotProperties} /
- *       {@link TelegramProperties} вместо {@code @Value}-полей в {@code BotConfig}.
- *       Токен передаётся в {@code super(token)} — это рекомендованный способ в
- *       telegrambots 6.x (переопределение {@code getBotToken()} устарело).</li>
- *   <li>Дублирование веток «команда по умолчанию» и «обычное сообщение»
- *       устранено: {@link #handleMessage} возвращает текст ответа, а отправка
- *       выполняется в одном месте.</li>
- *   <li>Ошибки больше не проглатываются молча. Раньше было
- *       {@code catch (TelegramApiException ignored) {}} и импорт
- *       {@code org.springframework.expression.ParseException} — не тот класс
- *       исключения. Теперь сбой логируется и пользователь получает понятный
- *       ответ, а не тишину.</li>
- *   <li>Добавлен необязательный «белый список» чатов
- *       ({@code telegram.allowed-chat-ids}). Пустой список — прежнее поведение
- *       «доступ всем».</li>
- *   <li>Слишком длинные ответы (например, длинный список ошибок OBD) обрезаются
- *       до лимита Telegram в {@value Constants#TELEGRAM_MAX_MESSAGE_LENGTH}
- *       символов — иначе {@code execute} падал и пользователь не получал ничего.</li>
- *   <li>Время формирования ответа берётся из {@link DateTimes}, а не из
- *       продублированного локального метода с зашитым часовым поясом.</li>
- * </ol>
  */
 @Component
 public class TelegramBot extends TelegramLongPollingBot {
@@ -89,11 +65,6 @@ public class TelegramBot extends TelegramLongPollingBot {
 
     /**
      * Обрабатывает входящее обновление.
-     *
-     * <p>Метод не бросает исключений наружу: любая ошибка должна превратиться
-     * в понятное сообщение пользователю и запись в лог, иначе библиотека
-     * просто сбросит обновление и диалог «зависнет».
-     *
      * @param update обновление от Telegram
      */
     @Override
@@ -319,11 +290,6 @@ public class TelegramBot extends TelegramLongPollingBot {
 
     /**
      * Отправляет текстовое сообщение в чат.
-     *
-     * <p>Метод публичный: его использует {@link Scheduler} для напоминаний,
-     * поэтому отдельная копия HTTP-отправки с захардкоженным токеном
-     * больше не нужна.
-     *
      * @param chatId id чата
      * @param text   текст сообщения (автоматически обрезается до лимита Telegram)
      */
@@ -334,8 +300,6 @@ public class TelegramBot extends TelegramLongPollingBot {
         try {
             execute(message);
         } catch (TelegramApiException e) {
-            // Раньше здесь стояло catch (TelegramApiException ignored) {},
-            // из-за чего сбой отправки был невидим в логах.
             log.error("Не удалось отправить сообщение в чат {}", chatId, e);
         }
     }

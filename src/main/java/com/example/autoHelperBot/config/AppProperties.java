@@ -4,11 +4,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * Общие настройки приложения (префикс {@code app.*}).
- *
- * <p>Путь к БД раньше был зашит как {@code "src/main/db_auto_helper.db"} —
- * путь относительно текущего рабочего каталога, который не работает при
- * запуске из jar или на сервере. Теперь путь задаётся конфигурацией.
- *
  * @param dbPath        путь к файлу SQLite (каталог создаётся автоматически)
  * @param mileageCheck  параметры периодической проверки пробега
  */
@@ -27,12 +22,6 @@ public record AppProperties(String dbPath, MileageCheck mileageCheck) {
 
     /**
      * Параметры планировщика проверки пробега.
-     *
-     * <p>Раньше интервал был зашит вызовом
-     * {@code scheduleApiCallAtFixedRate(0, 1, TimeUnit.HOURS)}, причём первая
-     * проверка шла с нулевой задержкой — ещё до того, как приложение
-     * и сетевое окружение были готовы.
-     *
      * @param initialDelayMs пауза после старта перед первой проверкой, мс
      * @param periodMs       интервал между проверками, мс
      */

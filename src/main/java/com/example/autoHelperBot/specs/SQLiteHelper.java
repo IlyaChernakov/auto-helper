@@ -21,46 +21,12 @@ import java.util.OptionalInt;
 
 /**
  * Доступ к локальной базе данных SQLite.
- *
- * <p><b>Что было не так в исходной версии и что изменено:</b>
- * <ol>
- *   <li><b>Одно общее соединение.</b> Класс хранил один
- *       {@code java.sql.Connection} в поле. К нему одновременно обращались
- *       поток Telegram-бота (long polling) и поток планировщика — JDBC-соединение
- *       не потокобезопасно, а SQLite к тому же не любит параллельные писатели.
- *       Теперь на каждую операцию открывается своё короткое соединение
- *       (try-with-resources), а конкурентность сглажена режимом WAL и
- *       {@code busy_timeout}.</li>
- *   <li><b>Проглоченные ошибки.</b> Все {@code insert}-методы заканчивались
- *       {@code catch (SQLException ignored) {}} — данные терялись молча.
- *       Теперь ошибка логируется и оборачивается в {@link DatabaseException}.</li>
- *   <li><b>Путь к БД.</b> Был зашит как {@code "src/main/db_auto_helper.db"}
- *       (относительно рабочего каталога) и не работал при запуске из jar.
- *       Теперь путь берётся из {@code app.db-path}, каталог создаётся
- *       автоматически.</li>
- *   <li><b>Схема БД.</b> Таблицы нигде не создавались — они существовали лишь
- *       в закоммиченном файле БД. Теперь {@link #initSchema()} создаёт их
- *       при старте, поэтому файл БД больше не нужно хранить в git.</li>
- *   <li><b>Сырой SQL снаружи.</b> Метод {@code selectMileage(String sql)}
- *       принимал готовую SQL-строку от вызывающего кода и падал, если строк
- *       не было ({@code rs.getString()} без {@code rs.next()}). Заменён на
- *       типизированные методы, возвращающие {@link OptionalInt}.</li>
- * </ol>
- *
- * <p>Класс зарегистрирован как Spring-бин: Spring сам создаст единственный
- * экземпляр и внедрит его туда, где он нужен (раньше вызывающий код делал
- * {@code new SQLiteHelper()} в статических полях).
  */
 @Component
 public class SQLiteHelper {
 
     private static final Logger log = LoggerFactory.getLogger(SQLiteHelper.class);
 
-    /**
-     * Сколько миллисекунд SQLite ждёт освобождения блокировки, прежде чем
-     * вернуть {@code SQLITE_BUSY}. Без этого при одновременной записи из
-     * двух потоков операция падала бы сразу.
-     */
     private static final String PRAGMA_BUSY_TIMEOUT = "PRAGMA busy_timeout=5000";
 
     /** WAL позволяет читать во время записи (лучше для «бот + планировщик»). */
@@ -97,9 +63,6 @@ public class SQLiteHelper {
 
     /**
      * Создаёт отсутствующие таблицы.
-     *
-     * <p>Идемпотентно: {@code CREATE TABLE IF NOT EXISTS} ничего не делает,
-     * если таблица уже есть, поэтому метод безопасен для существующих БД.
      */
     private void initSchema() {
         try (Connection connection = openConnection();
@@ -115,9 +78,6 @@ public class SQLiteHelper {
 
     /**
      * Открывает новое соединение с нужными PRAGMA.
-     *
-     * <p>Вызывающий код обязан закрыть соединение (try-with-resources).
-     *
      * @return готовое к работе соединение
      * @throws SQLException если драйвер не смог открыть файл БД
      */
@@ -190,9 +150,6 @@ public class SQLiteHelper {
     /**
      * Добавляет администратора.
      *
-     * <p>Зарезервировано под будущее управление доступом; сейчас не вызывается —
-     * ограничение доступа реализовано через {@code telegram.allowed-chat-ids}.
-     *
      * @param name       имя администратора
      * @param createTime время записи
      */
@@ -227,12 +184,6 @@ public class SQLiteHelper {
 
     /**
      * Возвращает последние N обращений к боту.
-     *
-     * <p><b>Исправлена ошибка.</b> Прежний запрос
-     * {@code ORDER BY id DESC LIMIT 5 OFFSET 1} отбрасывал самую свежую запись,
-     * хотя команда {@code /requests} обещает «5 последних». Теперь выбираются
-     * действительно последние записи (в обратном порядке — вызывающий код
-     * может развернуть их для показа).
      *
      * @param limit максимальное число записей (минимум 1)
      * @return список записей от новых к старым
@@ -283,9 +234,6 @@ public class SQLiteHelper {
     /**
      * Читает одну целочисленную величину из БД.
      *
-     * <p>Запрос приходит из константы внутри класса (не из пользовательского
-     * ввода), поэтому подстановка имени таблицы в {@code log} безопасна.
-     *
      * @param sql   SQL, возвращающий одну строку с одним числовым полем
      * @param table имя таблицы — только для сообщений в логе
      * @return значение либо {@link OptionalInt#empty()}, если данных нет
@@ -294,8 +242,6 @@ public class SQLiteHelper {
         try (Connection connection = openConnection();
              Statement statement = connection.createStatement();
              ResultSet rs = statement.executeQuery(sql)) {
-            // Проверка rs.next() обязательна: без неё getString() бросал
-            // SQLException «ResultSet closed / no current row».
             if (!rs.next()) {
                 log.debug("В таблице {} пока нет записей — порог не задан", table);
                 return OptionalInt.empty();
